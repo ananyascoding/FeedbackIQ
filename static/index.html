@@ -1,0 +1,941 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>FeedbackIQ — Student Feedback Analyzer</title>
+<script src="/static/chart.min.js"></script>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#0f1117;--surface:#1a1d27;--surface2:#22263a;--surface3:#2a2f45;
+  --border:#333754;--border2:#444870;
+  --primary:#6366f1;--primary-glow:rgba(99,102,241,.25);
+  --green:#22c55e;--red:#ef4444;--amber:#f59e0b;--blue:#3b82f6;--purple:#a855f7;
+  --cyan:#06b6d4;--pink:#ec4899;
+  --text:#f1f5f9;--text2:#94a3b8;--text3:#64748b;
+  --radius:12px;--radius-sm:8px;--radius-lg:16px;
+  --shadow:0 4px 24px rgba(0,0,0,.4);
+  --ease:all .2s ease;
+}
+html{font-family:'Inter',system-ui,sans-serif;background:var(--bg);color:var(--text);min-height:100vh}
+button{cursor:pointer;font-family:inherit}
+input,select{font-family:inherit}
+::-webkit-scrollbar{width:6px;height:6px}
+::-webkit-scrollbar-track{background:var(--surface)}
+::-webkit-scrollbar-thumb{background:var(--border2);border-radius:3px}
+
+/* Layout */
+.app{display:grid;grid-template-columns:280px 1fr;grid-template-rows:64px 1fr;min-height:100vh}
+
+/* Topbar */
+.topbar{
+  grid-column:1/-1;background:var(--surface);border-bottom:1px solid var(--border);
+  padding:0 1.5rem;display:flex;align-items:center;gap:1rem;
+  position:sticky;top:0;z-index:100
+}
+.logo{display:flex;align-items:center;gap:.65rem}
+.logo-icon{width:36px;height:36px;background:linear-gradient(135deg,var(--primary),var(--purple));border-radius:var(--radius-sm);display:flex;align-items:center;justify-content:center;font-size:1.1rem}
+.logo h1{font-size:1.2rem;font-weight:700}
+.logo span{font-size:.65rem;letter-spacing:.08em;text-transform:uppercase;color:var(--text3);display:block}
+.topbar-right{margin-left:auto;display:flex;align-items:center;gap:.75rem}
+#modelBadge{font-size:.72rem;padding:.25rem .7rem;border-radius:999px;border:1px solid var(--border);color:var(--text2);background:var(--surface2)}
+#modelBadge.on{border-color:var(--green);color:var(--green);background:rgba(34,197,94,.1)}
+
+/* Sidebar */
+.sidebar{background:var(--surface);border-right:1px solid var(--border);padding:1.25rem 1rem;overflow-y:auto;position:sticky;top:64px;height:calc(100vh - 64px)}
+.sb-section{margin-bottom:1.5rem}
+.sb-label{font-size:.68rem;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--text3);margin-bottom:.55rem;display:flex;align-items:center;gap:.4rem}
+.sb-label::before{content:'';display:block;width:3px;height:11px;background:var(--primary);border-radius:2px}
+.sb-sub{font-size:.75rem;color:var(--text2);margin-bottom:.35rem}
+.fsel{width:100%;background:var(--surface2);border:1px solid var(--border);border-radius:var(--radius-sm);color:var(--text);padding:.5rem .7rem;font-size:.85rem;outline:none;appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right .6rem center;padding-right:1.8rem;transition:var(--ease)}
+.fsel:focus{border-color:var(--primary);box-shadow:0 0 0 3px var(--primary-glow)}
+.fsel option{background:var(--surface2)}
+.pill-actions{display:flex;gap:.4rem;margin-bottom:.45rem}
+.pill-btn{font-size:.68rem;padding:.18rem .5rem;border-radius:var(--radius-sm);background:var(--surface2);border:1px solid var(--border);color:var(--text2);transition:var(--ease)}
+.pill-btn:hover{border-color:var(--primary);color:var(--primary)}
+.pill-wrap{display:flex;flex-wrap:wrap;gap:.35rem;max-height:180px;overflow-y:auto}
+.pill{font-size:.68rem;padding:.28rem .6rem;border-radius:999px;border:1px solid var(--border);color:var(--text2);background:var(--surface2);cursor:pointer;transition:var(--ease);user-select:none;white-space:nowrap}
+.pill:hover{border-color:var(--primary);color:var(--primary)}
+.pill.on{background:var(--primary-glow);border-color:var(--primary);color:var(--primary);font-weight:600}
+.analyze-btn{width:100%;padding:.7rem;border-radius:var(--radius);background:linear-gradient(135deg,var(--primary),var(--purple));border:none;color:white;font-size:.92rem;font-weight:600;transition:var(--ease);box-shadow:0 4px 16px rgba(99,102,241,.3);margin-bottom:.5rem}
+.analyze-btn:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 8px 24px rgba(99,102,241,.4)}
+.analyze-btn:disabled{opacity:.5;cursor:not-allowed;transform:none}
+.compare-btn{width:100%;padding:.55rem;border-radius:var(--radius);background:linear-gradient(135deg,var(--cyan),var(--blue));border:none;color:white;font-size:.82rem;font-weight:600;transition:var(--ease)}
+.compare-btn:hover:not(:disabled){transform:translateY(-1px)}
+.compare-btn:disabled{opacity:.5;cursor:not-allowed;transform:none}
+
+/* Main */
+.main{padding:0;overflow-y:auto;display:flex;flex-direction:column}
+
+/* Tabs */
+.tabs-bar{display:flex;align-items:center;gap:0;padding:0 1.5rem;background:var(--surface);border-bottom:1px solid var(--border);position:sticky;top:0;z-index:50;overflow-x:auto}
+.tab-btn{padding:.8rem 1.1rem;font-size:.78rem;font-weight:600;color:var(--text3);background:none;border:none;border-bottom:2px solid transparent;white-space:nowrap;transition:var(--ease);display:flex;align-items:center;gap:.4rem}
+.tab-btn:hover{color:var(--text2)}
+.tab-btn.active{color:var(--primary);border-bottom-color:var(--primary)}
+.tab-btn .model-dot{width:7px;height:7px;border-radius:50%;flex-shrink:0}
+.tab-btn .result-badge{font-size:.62rem;padding:.1rem .38rem;border-radius:999px;background:var(--surface2);border:1px solid var(--border);color:var(--text3);margin-left:.3rem}
+.tab-btn.has-data .result-badge{background:rgba(99,102,241,.15);border-color:var(--primary);color:var(--primary)}
+
+/* Tab panes */
+.tab-pane{display:none;flex-direction:column;gap:1.25rem;padding:1.5rem}
+.tab-pane.active{display:flex}
+
+/* Empty state */
+.empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.85rem;padding:5rem 2rem;color:var(--text3);text-align:center}
+.empty .ico{font-size:3rem;opacity:.35}
+.empty h2{font-size:1.1rem;font-weight:600;color:var(--text2)}
+.empty p{font-size:.88rem;max-width:360px;line-height:1.6}
+
+/* Summary card */
+.summary-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);padding:1.25rem 1.5rem;border-top:3px solid var(--primary)}
+.summary-hdr{display:flex;align-items:center;gap:.55rem;margin-bottom:.75rem}
+.summary-ico{width:30px;height:30px;background:var(--primary-glow);border-radius:var(--radius-sm);display:flex;align-items:center;justify-content:center;font-size:.9rem}
+.summary-ttl{font-size:.72rem;font-weight:700;color:var(--text3);text-transform:uppercase;letter-spacing:.07em}
+.summary-txt{font-size:.92rem;line-height:1.85;color:var(--text)}
+.summary-txt strong{color:var(--primary)}
+.summary-txt em{color:var(--text2);font-style:normal}
+
+/* Model info row */
+.model-info-row{display:flex;align-items:center;gap:.75rem;flex-wrap:wrap}
+.model-chip{display:inline-flex;align-items:center;gap:.4rem;padding:.3rem .75rem;border-radius:999px;border:1px solid var(--border);font-size:.72rem;font-weight:600;background:var(--surface2)}
+.model-chip .dot{width:8px;height:8px;border-radius:50%}
+.stat-mini{font-size:.72rem;color:var(--text3);background:var(--surface2);border:1px solid var(--border);border-radius:var(--radius-sm);padding:.2rem .55rem}
+
+/* Metrics */
+.metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:.85rem}
+.mcard{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:1.1rem 1.25rem;position:relative;overflow:hidden;transition:var(--ease)}
+.mcard::before{content:'';position:absolute;top:0;left:0;right:0;height:3px}
+.mcard.tot::before{background:var(--blue)}.mcard.pos::before{background:var(--green)}.mcard.neg::before{background:var(--red)}.mcard.neu::before{background:var(--amber)}
+.mcard:hover{transform:translateY(-2px);box-shadow:var(--shadow)}
+.ml{font-size:.68rem;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:var(--text3);margin-bottom:.3rem}
+.mv{font-size:2rem;font-weight:800;line-height:1;margin-bottom:.2rem}
+.tot .mv{color:var(--blue)}.pos .mv{color:var(--green)}.neg .mv{color:var(--red)}.neu .mv{color:var(--amber)}
+.ms{font-size:.73rem;color:var(--text3)}
+.mbar{height:4px;background:var(--surface3);border-radius:2px;margin-top:.7rem;overflow:hidden}
+.mbar-fill{height:100%;border-radius:2px;transition:width .7s ease}
+.pos .mbar-fill{background:var(--green)}.neg .mbar-fill{background:var(--red)}.neu .mbar-fill{background:var(--amber)}
+
+/* Charts */
+.charts{display:grid;grid-template-columns:1fr 1fr;gap:.85rem}
+.cc{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:1.1rem}
+.cc.wide{grid-column:1/-1}
+.cc-ttl{font-size:.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--text3);margin-bottom:.85rem}
+.cw{position:relative;height:240px}
+.cw.tall{height:320px}
+
+/* Section title */
+.sec-ttl{font-size:.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:var(--text3);display:flex;align-items:center;gap:.5rem;margin-bottom:.65rem}
+.sec-ttl::after{content:'';flex:1;height:1px;background:var(--border)}
+
+/* Category cards */
+.cat-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:.65rem}
+.ccat{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;transition:var(--ease)}
+.ccat:hover{border-color:var(--border2);box-shadow:var(--shadow)}
+.ccat-hdr{padding:.8rem .95rem;display:flex;align-items:flex-start;justify-content:space-between;gap:.5rem;border-bottom:1px solid var(--border);cursor:pointer;user-select:none}
+.ccat-name{font-size:.82rem;font-weight:600;color:var(--text);flex:1;line-height:1.4}
+.cbadge{font-size:.65rem;padding:.18rem .55rem;border-radius:999px;font-weight:600;flex-shrink:0;margin-top:.1rem}
+.bp{background:rgba(34,197,94,.15);color:var(--green);border:1px solid rgba(34,197,94,.3)}
+.bn{background:rgba(239,68,68,.15);color:var(--red);border:1px solid rgba(239,68,68,.3)}
+.bu{background:rgba(245,158,11,.15);color:var(--amber);border:1px solid rgba(245,158,11,.3)}
+.chev{transition:transform .2s;color:var(--text3);font-size:.65rem;margin-top:.25rem;flex-shrink:0}
+.ccat.open .chev{transform:rotate(180deg)}
+.ccat-body{padding:.8rem .95rem;display:none}
+.ccat.open .ccat-body{display:block}
+.mbars{display:flex;flex-direction:column;gap:.4rem;margin-bottom:.75rem}
+.mbar-row{display:grid;grid-template-columns:62px 1fr 28px;align-items:center;gap:.45rem}
+.mbar-lbl{font-size:.68rem;color:var(--text2)}
+.mbar-track{height:7px;background:var(--surface3);border-radius:4px;overflow:hidden}
+.mbar-fill2{height:100%;border-radius:4px;transition:width .5s ease}
+.fp{background:var(--green)}.fn{background:var(--red)}.fu{background:var(--amber)}
+.mbar-num{font-size:.68rem;color:var(--text3);text-align:right}
+.qt-ttl{font-size:.65rem;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--text3);margin-bottom:.4rem}
+.qt{font-size:.78rem;color:var(--text2);line-height:1.55;padding:.4rem .6rem;background:var(--surface2);border-left:2px solid var(--border2);border-radius:0 var(--radius-sm) var(--radius-sm) 0;margin-bottom:.35rem}
+
+/* ── Comparison Tab ──────────────────────────────────────────────────────── */
+.cmp-hero{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);padding:1.5rem;border-top:3px solid var(--cyan)}
+.cmp-hero-ttl{font-size:1rem;font-weight:700;margin-bottom:.3rem}
+.cmp-hero-sub{font-size:.82rem;color:var(--text3)}
+.cmp-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:.85rem}
+.cmp-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:1.1rem 1.25rem;position:relative;transition:var(--ease);cursor:default}
+.cmp-card:hover{transform:translateY(-2px);box-shadow:var(--shadow)}
+.cmp-card.winner{border-color:var(--cyan);box-shadow:0 0 0 1px var(--cyan),0 8px 32px rgba(6,182,212,.2)}
+.cmp-card .winner-crown{position:absolute;top:.5rem;right:.65rem;font-size:1rem}
+.cmp-model-name{font-size:.78rem;font-weight:700;text-transform:uppercase;letter-spacing:.07em;margin-bottom:.7rem}
+.cmp-big{font-size:2.2rem;font-weight:800;line-height:1;margin-bottom:.15rem}
+.cmp-lbl{font-size:.65rem;color:var(--text3);text-transform:uppercase;letter-spacing:.06em;margin-bottom:.75rem}
+.cmp-bars{display:flex;flex-direction:column;gap:.3rem;margin-bottom:.7rem}
+.cmp-bar-row{display:flex;align-items:center;gap:.4rem}
+.cmp-bar-lbl{font-size:.62rem;color:var(--text3);width:14px;text-align:center}
+.cmp-bar-track{flex:1;height:5px;background:var(--surface3);border-radius:3px;overflow:hidden}
+.cmp-bar-fill{height:100%;border-radius:3px;transition:width .6s ease}
+.cmp-bar-val{font-size:.62rem;color:var(--text2);width:28px;text-align:right}
+.cmp-footer{font-size:.68rem;color:var(--text3);border-top:1px solid var(--border);padding-top:.65rem;margin-top:.1rem}
+.cmp-verdict{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);padding:1.25rem 1.5rem;border-left:4px solid var(--cyan)}
+.cmp-verdict-ttl{font-size:.72rem;font-weight:700;color:var(--text3);text-transform:uppercase;letter-spacing:.07em;margin-bottom:.6rem}
+.cmp-verdict-body{font-size:.88rem;line-height:1.75;color:var(--text)}
+.cmp-verdict-body strong{color:var(--cyan)}
+.cmp-radar-wrap{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:1.1rem}
+.cmp-radar-ttl{font-size:.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--text3);margin-bottom:.85rem}
+.cmp-timing{display:grid;grid-template-columns:repeat(4,1fr);gap:.65rem}
+.timing-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:.9rem 1rem;text-align:center}
+.timing-val{font-size:1.4rem;font-weight:700;color:var(--amber);margin-bottom:.15rem}
+.timing-lbl{font-size:.68rem;color:var(--text3)}
+
+/* Model color accents */
+.acc-distilbert{color:#6366f1}.acc-roberta{color:#22c55e}.acc-sbert{color:#f59e0b}.acc-bart{color:#ec4899}
+.dot-distilbert{background:#6366f1}.dot-roberta{background:#22c55e}.dot-sbert{background:#f59e0b}.dot-bart{background:#ec4899}
+.border-distilbert{border-top-color:#6366f1}.border-roberta{border-top-color:#22c55e}.border-sbert{border-top-color:#f59e0b}.border-bart{border-top-color:#ec4899}
+
+/* Loading overlay */
+.overlay{position:fixed;inset:0;background:rgba(15,17,23,.88);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.25rem;z-index:999;backdrop-filter:blur(4px)}
+.overlay.off{display:none}
+.spin{width:44px;height:44px;border:3px solid var(--surface3);border-top-color:var(--primary);border-radius:50%;animation:spin .7s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.ov-txt{color:var(--text);font-size:1rem;font-weight:500}
+.ov-sub{color:var(--text3);font-size:.8rem}
+
+/* Toast */
+.toast{position:fixed;bottom:1.25rem;right:1.25rem;background:var(--surface2);border:1px solid var(--border);border-radius:var(--radius);padding:.7rem 1.1rem;font-size:.82rem;color:var(--text);box-shadow:var(--shadow);z-index:1000;transform:translateY(80px);opacity:0;transition:all .3s ease;max-width:320px}
+.toast.show{transform:translateY(0);opacity:1}
+.toast.err{border-left:3px solid var(--red)}
+.toast.ok{border-left:3px solid var(--green)}
+
+@media(max-width:900px){
+  .app{grid-template-columns:1fr}
+  .sidebar{position:static;height:auto;border-right:none;border-bottom:1px solid var(--border)}
+  .metrics{grid-template-columns:1fr 1fr}
+  .charts{grid-template-columns:1fr}
+  .cc.wide{grid-column:1}
+  .cmp-grid{grid-template-columns:1fr 1fr}
+  .cmp-timing{grid-template-columns:1fr 1fr}
+}
+</style>
+</head>
+<body>
+<div class="app">
+
+<!-- Topbar -->
+<header class="topbar">
+  <div class="logo">
+    <div class="logo-icon">🎓</div>
+    <div>
+      <h1>FeedbackIQ</h1>
+      <span>AI-Powered Student Feedback Analyzer</span>
+    </div>
+  </div>
+  <div class="topbar-right">
+    <div id="modelBadge">⬤ Not analyzed yet</div>
+  </div>
+</header>
+
+<!-- Sidebar -->
+<aside class="sidebar">
+  <div class="sb-section">
+    <div class="sb-label">Filters</div>
+    <div style="display:flex;flex-direction:column;gap:.55rem">
+      <div>
+        <div class="sb-sub">🏢 Building</div>
+        <select class="fsel" id="selBuilding"><option value="All">All Buildings</option></select>
+      </div>
+      <div>
+        <div class="sb-sub">📅 Academic Year</div>
+        <select class="fsel" id="selYear"><option value="All">All Years</option></select>
+      </div>
+    </div>
+  </div>
+
+  <div class="sb-section">
+    <div class="sb-label">Categories</div>
+    <div class="pill-actions">
+      <button class="pill-btn" onclick="allCats()">Select All</button>
+      <button class="pill-btn" onclick="noneCats()">Clear</button>
+    </div>
+    <div class="pill-wrap" id="pillWrap"></div>
+  </div>
+
+  <div class="sb-section">
+    <div class="sb-label">Run Individual Model</div>
+    <select class="fsel" id="selModel" style="margin-bottom:.65rem">
+      <option value="distilbert">DistilBERT</option>
+      <option value="roberta">RoBERTa</option>
+      <option value="sbert">SBERT</option>
+      <option value="bart">BART</option>
+    </select>
+    <button class="analyze-btn" id="analyzeBtn" onclick="analyze()">
+      ✨ Analyze Feedback
+    </button>
+  </div>
+
+  <div class="sb-section">
+    <div class="sb-label">Compare All Models</div>
+    <div style="font-size:.72rem;color:var(--text3);margin-bottom:.55rem;line-height:1.5">Runs all 4 models and compares results on the Comparison tab.</div>
+    <button class="compare-btn" id="compareBtn" onclick="compareAll()">
+      ⚡ Run Comparison
+    </button>
+  </div>
+</aside>
+
+<!-- Main -->
+<main class="main">
+
+  <!-- Tabs -->
+  <div class="tabs-bar" id="tabsBar">
+    <button class="tab-btn active" data-tab="tab-distilbert" onclick="switchTab('distilbert')">
+      <span class="model-dot dot-distilbert"></span>
+      DistilBERT
+      <span class="result-badge" id="badge-distilbert">—</span>
+    </button>
+    <button class="tab-btn" data-tab="tab-roberta" onclick="switchTab('roberta')">
+      <span class="model-dot dot-roberta"></span>
+      RoBERTa
+      <span class="result-badge" id="badge-roberta">—</span>
+    </button>
+    <button class="tab-btn" data-tab="tab-sbert" onclick="switchTab('sbert')">
+      <span class="model-dot dot-sbert"></span>
+      SBERT
+      <span class="result-badge" id="badge-sbert">—</span>
+    </button>
+    <button class="tab-btn" data-tab="tab-bart" onclick="switchTab('bart')">
+      <span class="model-dot dot-bart"></span>
+      BART
+      <span class="result-badge" id="badge-bart">—</span>
+    </button>
+    <button class="tab-btn" data-tab="tab-compare" onclick="switchTab('compare')" style="margin-left:auto;border-left:1px solid var(--border);padding-left:1.25rem">
+      <span style="font-size:.85rem">⚡</span>
+      Comparison
+      <span class="result-badge" id="badge-compare">—</span>
+    </button>
+  </div>
+
+  <!-- Tab: DistilBERT -->
+  <div class="tab-pane active" id="tab-distilbert">
+    <div class="empty" id="empty-distilbert">
+      <div class="ico">🤖</div>
+      <h2>DistilBERT Ready</h2>
+      <p>A fast, distilled version of BERT fine-tuned on SST-2. Select filters and click <strong>Analyze Feedback</strong>.</p>
+    </div>
+    <div id="results-distilbert" style="display:none;flex-direction:column;gap:1.25rem"></div>
+  </div>
+
+  <!-- Tab: RoBERTa -->
+  <div class="tab-pane" id="tab-roberta">
+    <div class="empty" id="empty-roberta">
+      <div class="ico">🦾</div>
+      <h2>RoBERTa Ready</h2>
+      <p>A robustly optimized BERT trained on Twitter data — great for informal, short-text feedback.</p>
+    </div>
+    <div id="results-roberta" style="display:none;flex-direction:column;gap:1.25rem"></div>
+  </div>
+
+  <!-- Tab: SBERT -->
+  <div class="tab-pane" id="tab-sbert">
+    <div class="empty" id="empty-sbert">
+      <div class="ico">🧠</div>
+      <h2>SBERT Ready</h2>
+      <p>Sentence-BERT style cross-encoder for zero-shot sentiment classification — nuanced and context-aware.</p>
+    </div>
+    <div id="results-sbert" style="display:none;flex-direction:column;gap:1.25rem"></div>
+  </div>
+
+  <!-- Tab: BART -->
+  <div class="tab-pane" id="tab-bart">
+    <div class="empty" id="empty-bart">
+      <div class="ico">📡</div>
+      <h2>BART Ready</h2>
+      <p>Facebook's BART large model with MNLI zero-shot classification — the most powerful option.</p>
+    </div>
+    <div id="results-bart" style="display:none;flex-direction:column;gap:1.25rem"></div>
+  </div>
+
+  <!-- Tab: Comparison -->
+  <div class="tab-pane" id="tab-compare">
+    <div class="empty" id="empty-compare">
+      <div class="ico">⚡</div>
+      <h2>Comparison Not Run Yet</h2>
+      <p>Click <strong>Run Comparison</strong> in the sidebar to evaluate all 4 models side-by-side and find which performs best on your data.</p>
+    </div>
+    <div id="results-compare" style="display:none;flex-direction:column;gap:1.25rem"></div>
+  </div>
+
+</main>
+</div>
+
+<!-- Overlay -->
+<div class="overlay off" id="overlay">
+  <div class="spin"></div>
+  <div class="ov-txt" id="ovTxt">Analyzing…</div>
+  <div class="ov-sub" id="ovSub">First run downloads ~300 MB of AI models — please wait</div>
+</div>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<script>
+// ── State ─────────────────────────────────────────────────────────────────────
+let allCatsList = [];
+let chosen = new Set();
+let activeTab = 'distilbert';
+let Charts = {}; // {modelName: {d,b,h}}
+
+const MODEL_COLORS = {
+  distilbert: '#6366f1',
+  roberta:    '#22c55e',
+  sbert:      '#f59e0b',
+  bart:       '#ec4899',
+};
+const MODEL_LABELS = {
+  distilbert: 'DistilBERT',
+  roberta:    'RoBERTa',
+  sbert:      'SBERT',
+  bart:       'BART',
+};
+const MODEL_DESCS = {
+  distilbert: 'Distilled BERT · SST-2 fine-tuned · fast & lightweight',
+  roberta:    'Twitter RoBERTa · informal text optimised · 3-class output',
+  sbert:      'Cross-encoder NLI · zero-shot · sentence-level precision',
+  bart:       'BART MNLI · zero-shot · highest capacity model',
+};
+
+// ── Boot ──────────────────────────────────────────────────────────────────────
+window.addEventListener('DOMContentLoaded', async () => {
+  try {
+    const r = await fetch('/api/meta');
+    if (!r.ok) throw new Error('Server returned ' + r.status);
+    const d = await r.json();
+    allCatsList = d.categories;
+    const sb = document.getElementById('selBuilding');
+    d.buildings.forEach(b => sb.add(new Option(b, b)));
+    const sy = document.getElementById('selYear');
+    const yl = {FY:'First Year (FY)',SY:'Second Year (SY)',TY:'Third Year (TY)'};
+    d.years.forEach(y => sy.add(new Option(yl[y]||y, y)));
+    buildPills(d.categories);
+    chosen = new Set(d.categories);
+    syncPills();
+  } catch(e) {
+    toast('Cannot reach server. Make sure app.py is running on port 5000.', 'err');
+  }
+});
+
+// ── Tabs ──────────────────────────────────────────────────────────────────────
+function switchTab(model) {
+  activeTab = model;
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === 'tab-' + model));
+  document.querySelectorAll('.tab-pane').forEach(p => p.classList.toggle('active', p.id === 'tab-' + model));
+  // Sync sidebar model select
+  const ms = document.getElementById('selModel');
+  if (model !== 'compare') ms.value = model;
+}
+
+// ── Pills ─────────────────────────────────────────────────────────────────────
+function buildPills(cats) {
+  const w = document.getElementById('pillWrap');
+  w.innerHTML = '';
+  cats.forEach(cat => {
+    const p = document.createElement('div');
+    p.className = 'pill on';
+    p.textContent = cat.length > 26 ? cat.slice(0,24)+'…' : cat;
+    p.title = cat;
+    p.dataset.v = cat;
+    p.onclick = () => { chosen.has(cat) ? chosen.delete(cat) : chosen.add(cat); syncPills(); };
+    w.appendChild(p);
+  });
+}
+function syncPills(){ document.querySelectorAll('.pill').forEach(p => p.classList.toggle('on', chosen.has(p.dataset.v))); }
+function allCats()  { chosen = new Set(allCatsList); syncPills(); }
+function noneCats() { chosen.clear(); syncPills(); }
+
+// ── Analyze single model ──────────────────────────────────────────────────────
+async function analyze() {
+  if (!chosen.size) { toast('Select at least one category first.','err'); return; }
+  const model = document.getElementById('selModel').value;
+  loading(true, `Running ${MODEL_LABELS[model]} analysis…`);
+  switchTab(model);
+  try {
+    const res = await fetch('/api/analyze', {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({
+        building:   document.getElementById('selBuilding').value,
+        year:       document.getElementById('selYear').value,
+        categories: [...chosen],
+        model:      model,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Server error');
+    renderModel(model, data);
+    updateBadge(model, data);
+    toast(`${MODEL_LABELS[model]} done — ${data.total_responses} responses analyzed.`, 'ok');
+  } catch(e) {
+    toast('Error: ' + e.message, 'err');
+  } finally {
+    loading(false);
+  }
+}
+
+// ── Compare all models ────────────────────────────────────────────────────────
+async function compareAll() {
+  if (!chosen.size) { toast('Select at least one category first.','err'); return; }
+  loading(true, 'Running all 4 models…', 'This may take several minutes on first run');
+  try {
+    const res = await fetch('/api/compare', {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({
+        building:   document.getElementById('selBuilding').value,
+        year:       document.getElementById('selYear').value,
+        categories: [...chosen],
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Server error');
+    // Render each model tab with its result
+    for (const [mName, mData] of Object.entries(data.models)) {
+      if (!mData.error) {
+        renderModel(mName, mData);
+        updateBadge(mName, mData);
+      }
+    }
+    renderComparison(data);
+    switchTab('compare');
+    toast('All 4 models compared successfully!', 'ok');
+  } catch(e) {
+    toast('Error: ' + e.message, 'err');
+  } finally {
+    loading(false);
+  }
+}
+
+function updateBadge(model, data) {
+  const b = document.getElementById('badge-' + model);
+  b.textContent = data.pos_pct + '% pos';
+  const btn = document.querySelector(`[data-tab="tab-${model}"]`);
+  if (btn) btn.classList.add('has-data');
+}
+
+// ── Render single model results ───────────────────────────────────────────────
+function renderModel(model, d) {
+  document.getElementById('empty-' + model).style.display = 'none';
+  const res = document.getElementById('results-' + model);
+  res.style.display = 'flex';
+  res.innerHTML = '';
+
+  const color = MODEL_COLORS[model];
+  const cnt = d.sentiment_counts;
+  const tot = d.total_data_points || 1;
+  const p = cnt.Positive||0, n = cnt.Negative||0, u = cnt.Neutral||0;
+
+  // Model info row
+  const infoRow = document.createElement('div');
+  infoRow.className = 'model-info-row';
+  infoRow.innerHTML = `
+    <div class="model-chip">
+      <span class="dot" style="background:${color}"></span>
+      <span style="color:${color}">${MODEL_LABELS[model]}</span>
+    </div>
+    <span class="stat-mini">⏱ ${d.elapsed_sec}s</span>
+    <span class="stat-mini">📊 ${d.total_responses} responses</span>
+    <span class="stat-mini acc-${model}">🎯 ${d.confidence_score}% confident</span>
+    <span class="stat-mini" style="color:var(--text3);font-size:.68rem">${MODEL_DESCS[model]}</span>
+  `;
+  res.appendChild(infoRow);
+
+  // Summary card
+  const sumCard = document.createElement('div');
+  sumCard.className = 'summary-card';
+  sumCard.style.borderTopColor = color;
+  sumCard.innerHTML = `
+    <div class="summary-hdr">
+      <div class="summary-ico">🤖</div>
+      <div class="summary-ttl">AI-Generated Insight — ${MODEL_LABELS[model]}</div>
+    </div>
+    <div class="summary-txt">${d.summary_html}</div>
+  `;
+  res.appendChild(sumCard);
+
+  // Metrics
+  const metrics = document.createElement('div');
+  metrics.className = 'metrics';
+  metrics.innerHTML = `
+    <div class="mcard tot">
+      <div class="ml">Total Responses</div>
+      <div class="mv" style="color:var(--blue)">${d.total_responses}</div>
+      <div class="ms">${d.total_data_points} data points</div>
+    </div>
+    <div class="mcard pos">
+      <div class="ml">✅ Positive</div>
+      <div class="mv">${p}</div>
+      <div class="ms">${pct(p,tot)}% of feedback</div>
+      <div class="mbar"><div class="mbar-fill" style="width:${pct(p,tot)}%;background:var(--green)"></div></div>
+    </div>
+    <div class="mcard neg">
+      <div class="ml">❌ Negative</div>
+      <div class="mv">${n}</div>
+      <div class="ms">${pct(n,tot)}% of feedback</div>
+      <div class="mbar"><div class="mbar-fill" style="width:${pct(n,tot)}%;background:var(--red)"></div></div>
+    </div>
+    <div class="mcard neu">
+      <div class="ml">⚖️ Neutral</div>
+      <div class="mv">${u}</div>
+      <div class="ms">${pct(u,tot)}% of feedback</div>
+      <div class="mbar"><div class="mbar-fill" style="width:${pct(u,tot)}%;background:var(--amber)"></div></div>
+    </div>
+  `;
+  res.appendChild(metrics);
+
+  // Charts
+  const charts = document.createElement('div');
+  charts.className = 'charts';
+  const cid = model;
+  charts.innerHTML = `
+    <div class="cc">
+      <div class="cc-ttl">📊 Overall Sentiment Split</div>
+      <div class="cw"><canvas id="cDonut-${cid}"></canvas></div>
+    </div>
+    <div class="cc">
+      <div class="cc-ttl">📈 Per-Category Counts (top 10)</div>
+      <div class="cw"><canvas id="cBar-${cid}"></canvas></div>
+    </div>
+    <div class="cc wide">
+      <div class="cc-ttl">🌡️ Sentiment Proportion per Category (%)</div>
+      <div class="cw tall"><canvas id="cHeat-${cid}"></canvas></div>
+    </div>
+  `;
+  res.appendChild(charts);
+
+  // Destroy old charts
+  if (Charts[model]) { Object.values(Charts[model]).forEach(c => c && c.destroy()); }
+  Charts[model] = {};
+  Charts[model].d = donutChart(`cDonut-${cid}`, p, n, u);
+  Charts[model].b = barChart(`cBar-${cid}`, d.categories);
+  Charts[model].h = heatmapChart(`cHeat-${cid}`, d.categories);
+
+  // Category deep dive
+  const diveTitle = document.createElement('div');
+  diveTitle.innerHTML = `<div class="sec-ttl">🔬 Category Deep Dive — click any card to expand</div>`;
+  res.appendChild(diveTitle);
+  const grid = document.createElement('div');
+  grid.className = 'cat-grid';
+  catCards(grid, d.categories);
+  res.appendChild(grid);
+}
+
+// ── Comparison Tab ────────────────────────────────────────────────────────────
+function renderComparison(data) {
+  const models = data.model_list;
+  const results = data.models;
+
+  document.getElementById('empty-compare').style.display = 'none';
+  const res = document.getElementById('results-compare');
+  res.style.display = 'flex';
+  res.innerHTML = '';
+
+  // Find winner: highest confidence_score (% non-neutral when text present)
+  let winnerModel = null;
+  let winnerScore = -1;
+  for (const m of models) {
+    if (results[m] && !results[m].error) {
+      if ((results[m].confidence_score||0) > winnerScore) {
+        winnerScore = results[m].confidence_score;
+        winnerModel = m;
+      }
+    }
+  }
+
+  // Hero
+  const hero = document.createElement('div');
+  hero.className = 'cmp-hero';
+  hero.innerHTML = `
+    <div class="cmp-hero-ttl">⚡ Model Comparison</div>
+    <div class="cmp-hero-sub">All 4 models run on the same dataset. Winner determined by highest confident-prediction rate (% of responses classified as Positive or Negative).</div>
+  `;
+  res.appendChild(hero);
+
+  // Model cards
+  const cmpGrid = document.createElement('div');
+  cmpGrid.className = 'cmp-grid';
+  for (const m of models) {
+    const d = results[m];
+    if (d && !d.error) {
+      const isWinner = m === winnerModel;
+      const color = MODEL_COLORS[m];
+      const card = document.createElement('div');
+      card.className = 'cmp-card border-' + m + (isWinner ? ' winner' : '');
+      card.style.borderTopColor = color;
+      card.innerHTML = `
+        ${isWinner ? '<div class="winner-crown">👑</div>' : ''}
+        <div class="cmp-model-name acc-${m}">${MODEL_LABELS[m]}</div>
+        <div class="cmp-big" style="color:${color}">${d.confidence_score}%</div>
+        <div class="cmp-lbl">Confidence Score</div>
+        <div class="cmp-bars">
+          <div class="cmp-bar-row">
+            <span class="cmp-bar-lbl" style="color:var(--green)">✅</span>
+            <div class="cmp-bar-track"><div class="cmp-bar-fill" style="width:${d.pos_pct}%;background:var(--green)"></div></div>
+            <span class="cmp-bar-val">${d.pos_pct}%</span>
+          </div>
+          <div class="cmp-bar-row">
+            <span class="cmp-bar-lbl" style="color:var(--red)">❌</span>
+            <div class="cmp-bar-track"><div class="cmp-bar-fill" style="width:${d.neg_pct}%;background:var(--red)"></div></div>
+            <span class="cmp-bar-val">${d.neg_pct}%</span>
+          </div>
+          <div class="cmp-bar-row">
+            <span class="cmp-bar-lbl" style="color:var(--amber)">⚖️</span>
+            <div class="cmp-bar-track"><div class="cmp-bar-fill" style="width:${d.neu_pct}%;background:var(--amber)"></div></div>
+            <span class="cmp-bar-val">${d.neu_pct}%</span>
+          </div>
+        </div>
+        <div class="cmp-footer">⏱ ${d.elapsed_sec}s · ${d.total_data_points} pts</div>
+      `;
+      cmpGrid.appendChild(card);
+    } else {
+      const card = document.createElement('div');
+      card.className = 'cmp-card';
+      card.innerHTML = `<div class="cmp-model-name acc-${m}">${MODEL_LABELS[m]}</div><div style="color:var(--red);font-size:.8rem">Error: ${(d&&d.error)||'unavailable'}</div>`;
+      cmpGrid.appendChild(card);
+    }
+  }
+  res.appendChild(cmpGrid);
+
+  // Speed comparison
+  const timingTitle = document.createElement('div');
+  timingTitle.innerHTML = `<div class="sec-ttl">⏱ Analysis Speed</div>`;
+  res.appendChild(timingTitle);
+  const timing = document.createElement('div');
+  timing.className = 'cmp-timing';
+  for (const m of models) {
+    const d = results[m];
+    const tc = document.createElement('div');
+    tc.className = 'timing-card';
+    tc.innerHTML = `
+      <div class="timing-val" style="color:${MODEL_COLORS[m]}">${d && !d.error ? d.elapsed_sec+'s' : '—'}</div>
+      <div class="timing-lbl">${MODEL_LABELS[m]}</div>
+    `;
+    timing.appendChild(tc);
+  }
+  res.appendChild(timing);
+
+  // Radar chart
+  const radarWrap = document.createElement('div');
+  radarWrap.className = 'cmp-radar-wrap';
+  radarWrap.innerHTML = `
+    <div class="cmp-radar-ttl">📊 Sentiment Distribution Comparison</div>
+    <div style="position:relative;height:280px"><canvas id="cmpRadar"></canvas></div>
+  `;
+  res.appendChild(radarWrap);
+
+  setTimeout(() => {
+    if (Charts['__cmpRadar']) Charts['__cmpRadar'].destroy();
+    const labels = ['Positive %', 'Negative %', 'Neutral %', 'Confidence %'];
+    const datasets = models.filter(m => results[m] && !results[m].error).map(m => ({
+      label: MODEL_LABELS[m],
+      data: [results[m].pos_pct, results[m].neg_pct, results[m].neu_pct, results[m].confidence_score],
+      borderColor: MODEL_COLORS[m],
+      backgroundColor: MODEL_COLORS[m] + '22',
+      pointBackgroundColor: MODEL_COLORS[m],
+      borderWidth: 2,
+    }));
+    Charts['__cmpRadar'] = new Chart(document.getElementById('cmpRadar'), {
+      type: 'radar',
+      data: { labels, datasets },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        scales: {
+          r: {
+            beginAtZero: true,
+            grid: { color: 'rgba(255,255,255,.07)' },
+            angleLines: { color: 'rgba(255,255,255,.07)' },
+            pointLabels: { color: '#94a3b8', font: { size: 11 } },
+            ticks: { color: '#64748b', backdropColor: 'transparent' },
+          }
+        },
+        plugins: { legend: { labels: { color: '#94a3b8', boxWidth: 10 } } }
+      }
+    });
+  }, 50);
+
+  // Bar comparison chart
+  const barWrap = document.createElement('div');
+  barWrap.className = 'cmp-radar-wrap';
+  barWrap.innerHTML = `
+    <div class="cmp-radar-ttl">📈 Side-by-Side Positive vs Negative</div>
+    <div style="position:relative;height:260px"><canvas id="cmpBar"></canvas></div>
+  `;
+  res.appendChild(barWrap);
+
+  setTimeout(() => {
+    if (Charts['__cmpBar']) Charts['__cmpBar'].destroy();
+    const validModels = models.filter(m => results[m] && !results[m].error);
+    Charts['__cmpBar'] = new Chart(document.getElementById('cmpBar'), {
+      type: 'bar',
+      data: {
+        labels: validModels.map(m => MODEL_LABELS[m]),
+        datasets: [
+          { label: 'Positive %', data: validModels.map(m => results[m].pos_pct), backgroundColor: 'rgba(34,197,94,.75)', borderRadius: 4 },
+          { label: 'Negative %', data: validModels.map(m => results[m].neg_pct), backgroundColor: 'rgba(239,68,68,.75)', borderRadius: 4 },
+          { label: 'Neutral %',  data: validModels.map(m => results[m].neu_pct), backgroundColor: 'rgba(245,158,11,.7)', borderRadius: 4 },
+        ]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        scales: {
+          x: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(255,255,255,.05)' } },
+          y: { ticks: { color: '#64748b', callback: v => v+'%' }, grid: { color: 'rgba(255,255,255,.05)' }, max: 100 },
+        },
+        plugins: { legend: { labels: { color: '#94a3b8', boxWidth: 10 } } }
+      }
+    });
+  }, 60);
+
+  // Verdict
+  const verdict = buildVerdict(models, results, winnerModel);
+  res.appendChild(verdict);
+
+  // Update compare badge
+  const b = document.getElementById('badge-compare');
+  b.textContent = '✓ done';
+  document.querySelector('[data-tab="tab-compare"]').classList.add('has-data');
+}
+
+function buildVerdict(models, results, winnerModel) {
+  const el = document.createElement('div');
+  el.className = 'cmp-verdict';
+  const valid = models.filter(m => results[m] && !results[m].error);
+  if (!valid.length || !winnerModel) {
+    el.innerHTML = `<div class="cmp-verdict-ttl">🏆 Verdict</div><div class="cmp-verdict-body">Not enough data to determine a winner.</div>`;
+    return el;
+  }
+  const w = results[winnerModel];
+  const sortedByConf  = [...valid].sort((a,b) => (results[b].confidence_score||0) - (results[a].confidence_score||0));
+  const sortedBySpeed = [...valid].sort((a,b) => (results[a].elapsed_sec||0) - (results[b].elapsed_sec||0));
+  const fastest = sortedBySpeed[0];
+  const mostPositive = [...valid].sort((a,b) => (results[b].pos_pct||0) - (results[a].pos_pct||0))[0];
+
+  el.innerHTML = `
+    <div class="cmp-verdict-ttl">🏆 Verdict</div>
+    <div class="cmp-verdict-body">
+      <strong>${MODEL_LABELS[winnerModel]}</strong> produced the highest confidence score of <strong>${w.confidence_score}%</strong>,
+      meaning it was most decisive in classifying student feedback as either positive or negative rather than defaulting to neutral.
+      It found <strong>${w.pos_pct}% positive</strong> and <strong>${w.neg_pct}% negative</strong> sentiment across ${w.total_data_points} data points.
+      ${fastest !== winnerModel ? `<br><br>For speed, <strong>${MODEL_LABELS[fastest]}</strong> was the fastest at <strong>${results[fastest].elapsed_sec}s</strong> — a good choice when quick turnaround matters.` : `<br><br>${MODEL_LABELS[winnerModel]} was also the fastest at <strong>${w.elapsed_sec}s</strong>, making it the overall best choice.`}
+      ${mostPositive !== winnerModel ? `<br><br><strong>${MODEL_LABELS[mostPositive]}</strong> detected the most positive sentiment at <strong>${results[mostPositive].pos_pct}%</strong>.` : ''}
+      <br><br>
+      Ranking by confidence: ${sortedByConf.map((m,i) => `<strong>${i+1}. ${MODEL_LABELS[m]}</strong> (${results[m].confidence_score}%)`).join(' · ')}.
+    </div>
+  `;
+  return el;
+}
+
+// ── Chart helpers ─────────────────────────────────────────────────────────────
+const COLORS = {
+  pos:'rgba(34,197,94,.85)',neg:'rgba(239,68,68,.85)',neu:'rgba(245,158,11,.8)',
+  posB:'#22c55e',negB:'#ef4444',neuB:'#f59e0b'
+};
+const gridColor = 'rgba(255,255,255,.05)';
+const tickColor = '#64748b';
+
+function donutChart(canvasId, p, n, u) {
+  return new Chart(document.getElementById(canvasId), {
+    type:'doughnut',
+    data:{ labels:['Positive','Negative','Neutral'],
+      datasets:[{data:[p,n,u],backgroundColor:[COLORS.pos,COLORS.neg,COLORS.neu],borderColor:[COLORS.posB,COLORS.negB,COLORS.neuB],borderWidth:2,hoverOffset:6}]
+    },
+    options:{ cutout:'68%',responsive:true,maintainAspectRatio:false,
+      plugins:{ legend:{position:'right',labels:{color:'#94a3b8',padding:12,boxWidth:10}},
+        tooltip:{callbacks:{label:ctx=>` ${ctx.label}: ${ctx.parsed} (${pct(ctx.parsed,p+n+u)}%)`}} }
+    }
+  });
+}
+
+function barChart(canvasId, cats) {
+  const top = cats.slice(0,10);
+  return new Chart(document.getElementById(canvasId), {
+    type:'bar',
+    data:{ labels:top.map(c=>c.name.length>18?c.name.slice(0,16)+'…':c.name),
+      datasets:[
+        {label:'Positive',data:top.map(c=>c.counts.Positive||0),backgroundColor:COLORS.pos,borderRadius:4},
+        {label:'Negative',data:top.map(c=>c.counts.Negative||0),backgroundColor:COLORS.neg,borderRadius:4},
+        {label:'Neutral', data:top.map(c=>c.counts.Neutral||0), backgroundColor:COLORS.neu,borderRadius:4},
+      ]
+    },
+    options:{ responsive:true,maintainAspectRatio:false,
+      scales:{ x:{ticks:{color:tickColor,maxRotation:35,font:{size:10}},grid:{color:gridColor}}, y:{ticks:{color:tickColor},grid:{color:gridColor}} },
+      plugins:{legend:{labels:{color:'#94a3b8',boxWidth:10}}}
+    }
+  });
+}
+
+function heatmapChart(canvasId, cats) {
+  const labels = cats.map(c=>c.name.length>28?c.name.slice(0,26)+'…':c.name);
+  const row = (key) => cats.map(c=>{ const t=(c.counts.Positive||0)+(c.counts.Negative||0)+(c.counts.Neutral||0)||1; return Math.round((c.counts[key]||0)/t*100); });
+  return new Chart(document.getElementById(canvasId), {
+    type:'bar',
+    data:{ labels,
+      datasets:[
+        {label:'Positive %',data:row('Positive'),backgroundColor:COLORS.pos,borderRadius:{topLeft:4,bottomLeft:4}},
+        {label:'Neutral %', data:row('Neutral'), backgroundColor:COLORS.neu},
+        {label:'Negative %',data:row('Negative'),backgroundColor:COLORS.neg,borderRadius:{topRight:4,bottomRight:4}},
+      ]
+    },
+    options:{ indexAxis:'y',responsive:true,maintainAspectRatio:false,
+      scales:{ x:{stacked:true,max:100,ticks:{color:tickColor,callback:v=>v+'%'},grid:{color:gridColor}}, y:{stacked:true,ticks:{color:'#94a3b8',font:{size:10}},grid:{color:gridColor}} },
+      plugins:{ legend:{labels:{color:'#94a3b8',boxWidth:10}}, tooltip:{callbacks:{label:ctx=>` ${ctx.dataset.label}: ${ctx.parsed.x}%`}} }
+    }
+  });
+}
+
+// ── Category cards ────────────────────────────────────────────────────────────
+function catCards(grid, cats) {
+  cats.forEach(cat => {
+    const t = (cat.counts.Positive||0)+(cat.counts.Negative||0)+(cat.counts.Neutral||0)||1;
+    const bcls = cat.dominant==='Positive'?'bp':cat.dominant==='Negative'?'bn':'bu';
+    const d = document.createElement('div');
+    d.className = 'ccat';
+    d.innerHTML = `
+      <div class="ccat-hdr" onclick="this.closest('.ccat').classList.toggle('open')">
+        <div class="ccat-name">${cat.name}</div>
+        <span class="cbadge ${bcls}">${cat.dominant} · ${cat.dominant_pct}%</span>
+        <span class="chev">▼</span>
+      </div>
+      <div class="ccat-body">
+        <div class="mbars">
+          ${mb2('Positive',cat.counts.Positive||0,t,'fp')}
+          ${mb2('Negative',cat.counts.Negative||0,t,'fn')}
+          ${mb2('Neutral', cat.counts.Neutral||0, t,'fu')}
+        </div>
+        ${cat.quotes.length?`<div class="qt-ttl">Sample Student Feedback</div>${cat.quotes.map(q=>`<div class="qt">"${q.slice(0,180)}${q.length>180?'…':''}"</div>`).join('')}`:''}
+      </div>`;
+    grid.appendChild(d);
+  });
+}
+
+function mb2(label,val,total,cls) {
+  const p = total ? Math.round(val/total*100) : 0;
+  return `<div class="mbar-row">
+    <span class="mbar-lbl">${label}</span>
+    <div class="mbar-track"><div class="mbar-fill2 ${cls}" style="width:${p}%"></div></div>
+    <span class="mbar-num">${val}</span>
+  </div>`;
+}
+
+function pct(v,t){ return t ? Math.round(v/t*100) : 0; }
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+function loading(on, msg='Analyzing…', sub='First run downloads ~300 MB of AI models — please wait') {
+  document.getElementById('overlay').classList.toggle('off',!on);
+  document.getElementById('ovTxt').textContent = msg;
+  document.getElementById('ovSub').textContent = sub;
+  document.getElementById('analyzeBtn').disabled = on;
+  document.getElementById('compareBtn').disabled = on;
+}
+
+function toast(msg, type='ok') {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = `toast show ${type}`;
+  clearTimeout(t._t);
+  t._t = setTimeout(() => t.classList.remove('show'), 4500);
+}
+</script>
+</body>
+</html>
