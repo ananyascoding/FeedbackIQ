@@ -1,4 +1,4 @@
-# 🎓 FeedbackIQ — Student Feedback Sentiment Analyzer
+# FeedbackIQ — Multi-Model Student Feedback Sentiment Analyzer
 
 > AI-powered web app that analyzes student feedback using **4 NLP models** — DistilBERT, RoBERTa, SBERT, and BART — served through a clean **Flask + HTML/JS** interface with per-model tabs and a side-by-side comparison view.
 
